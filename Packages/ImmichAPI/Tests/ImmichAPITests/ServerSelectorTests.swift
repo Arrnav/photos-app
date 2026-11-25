@@ -56,3 +56,10 @@ import Testing
         #expect(ImmichDateParser.parse("yesterday") == nil)
     }
 }
+
+@Suite struct FolderPatternTests {
+    @Test func escapesWildcards() {
+        #expect(Client.likePattern("/mnt/My_Photos/100%/") == "/mnt/My\\_Photos/100\\%/")
+        #expect(Client.likePattern("a\\b") == "a\\\\b")
+    }
+}

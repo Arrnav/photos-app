@@ -61,7 +61,7 @@ enum CollectionsLayout: String, CaseIterable, Codable, Sendable {
 /// Smart collections (Pinned, Media Types, Utilities).
 enum SmartCollection: String, CaseIterable, Codable, Hashable, Identifiable, Sendable {
     case favourites, recentlySaved, map, videos, screenshots, livePhotos, panoramas
-    case hidden, recentlyDeleted, capturedByMe, archive
+    case hidden, recentlyDeleted, capturedByMe, archive, folders
 
     var id: Self { self }
 
@@ -78,6 +78,7 @@ enum SmartCollection: String, CaseIterable, Codable, Hashable, Identifiable, Sen
         case .recentlyDeleted: String(localized: "Recently Deleted")
         case .capturedByMe: String(localized: "Captured by Me")
         case .archive: String(localized: "Archive")
+        case .folders: String(localized: "Folders")
         }
     }
 
@@ -94,6 +95,7 @@ enum SmartCollection: String, CaseIterable, Codable, Hashable, Identifiable, Sen
         case .recentlyDeleted: "trash"
         case .capturedByMe: "person.fill.viewfinder"
         case .archive: "archivebox"
+        case .folders: "folder"
         }
     }
 
@@ -109,13 +111,13 @@ enum SmartCollection: String, CaseIterable, Codable, Hashable, Identifiable, Sen
         case .livePhotos: item.isLivePhoto
         case .panoramas: !item.isVideo && item.aspectRatio >= 2.2
         case .capturedByMe: item.ownerID == myUserID && item.hasCamera
-        case .recentlySaved, .map, .hidden, .recentlyDeleted, .archive: true
+        case .recentlySaved, .map, .hidden, .recentlyDeleted, .archive, .folders: true
         }
     }
 
     static let mediaTypes: [SmartCollection] = [.videos, .livePhotos, .screenshots, .panoramas]
-    static let utilities: [SmartCollection] = [.hidden, .recentlyDeleted, .capturedByMe, .archive]
-    static let pinnable: [SmartCollection] = [.favourites, .recentlySaved, .map, .videos, .screenshots, .livePhotos, .panoramas, .capturedByMe, .archive]
+    static let utilities: [SmartCollection] = [.hidden, .recentlyDeleted, .capturedByMe, .archive, .folders]
+    static let pinnable: [SmartCollection] = [.favourites, .recentlySaved, .map, .videos, .screenshots, .livePhotos, .panoramas, .capturedByMe, .archive, .folders]
 }
 
 /// Collections' layout preferences (kept on this phone) and server data.
@@ -134,6 +136,8 @@ final class CollectionsModel {
     /// Recognised people (needs the server's face recognition).
     private(set) var people: [CloudPerson]?
     private(set) var loadError: String?
+    /// The server's folders, their covers and contents (loaded when Folders opens).
+    @ObservationIgnored let folders = FolderStore()
     @ObservationIgnored private var lastLoad: Date?
 
     private struct Stored: Codable {

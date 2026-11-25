@@ -101,6 +101,10 @@ struct ImmichConnection: CloudConnection {
     }
     func search(_ query: CloudSearchQuery, limit: Int) async throws -> [CloudAsset] { try await client.searchAssets(query, limit: limit) }
 
+    func folderPaths() async throws -> [String] { try await client.folderPaths() }
+    func folderItems(path: String) async throws -> [CloudAsset] { try await client.folderItems(path: path) }
+    func folderCover(path: String) async throws -> CloudAsset? { try await client.folderCover(path: path) }
+
     func createSharedLink(assetIDs: [String], expiresAt: Date?) async throws -> CloudSharedLink {
         let link = try await client.createSharedLink(assetIDs: assetIDs, expiresAt: expiresAt)
         return CloudSharedLink(id: link.id, url: link.url(on: server.url), expiresAt: link.expiresAt)

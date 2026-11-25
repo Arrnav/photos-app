@@ -16,6 +16,9 @@ enum CollectionRoute: Hashable {
     /// Everyone recognised (face recognition), and one person's photos.
     case people
     case person(CloudPerson)
+    /// A server folder's subfolders, and the photos directly in a folder.
+    case folder(path: String)
+    case folderPhotos(path: String)
 }
 
 /// Collections: a large title with the ··· layout menu
@@ -278,7 +281,7 @@ struct CollectionsScreen: View {
         switch smart {
         case .recentlySaved:
             return items.max { ($0.uploadedAt ?? $0.date) < ($1.uploadedAt ?? $1.date) }
-        case .map, .hidden, .recentlyDeleted, .archive:
+        case .map, .hidden, .recentlyDeleted, .archive, .folders:
             return nil
         default:
             return items.last { smart.matches($0, myUserID: myUserID) }

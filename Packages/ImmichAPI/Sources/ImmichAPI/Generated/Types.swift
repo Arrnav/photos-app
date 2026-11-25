@@ -337,6 +337,20 @@ public protocol APIProtocol: Sendable {
     /// - Remark: HTTP `POST /users/profile-image`.
     /// - Remark: Generated from `#/paths//users/profile-image/post(createProfileImage)`.
     func createProfileImage(_ input: Operations.CreateProfileImage.Input) async throws -> Operations.CreateProfileImage.Output
+    /// Retrieve assets by original path
+    ///
+    /// Retrieve assets that are children of a specific folder.
+    ///
+    /// - Remark: HTTP `GET /view/folder`.
+    /// - Remark: Generated from `#/paths//view/folder/get(getAssetsByOriginalPath)`.
+    func getAssetsByOriginalPath(_ input: Operations.GetAssetsByOriginalPath.Input) async throws -> Operations.GetAssetsByOriginalPath.Output
+    /// Retrieve unique paths
+    ///
+    /// Retrieve a list of unique folder paths from asset original paths.
+    ///
+    /// - Remark: HTTP `GET /view/folder/unique-paths`.
+    /// - Remark: Generated from `#/paths//view/folder/unique-paths/get(getUniqueOriginalPaths)`.
+    func getUniqueOriginalPaths(_ input: Operations.GetUniqueOriginalPaths.Input) async throws -> Operations.GetUniqueOriginalPaths.Output
 }
 
 /// Convenience overloads for operation inputs.
@@ -956,6 +970,30 @@ extension APIProtocol {
             headers: headers,
             body: body
         ))
+    }
+    /// Retrieve assets by original path
+    ///
+    /// Retrieve assets that are children of a specific folder.
+    ///
+    /// - Remark: HTTP `GET /view/folder`.
+    /// - Remark: Generated from `#/paths//view/folder/get(getAssetsByOriginalPath)`.
+    public func getAssetsByOriginalPath(
+        query: Operations.GetAssetsByOriginalPath.Input.Query,
+        headers: Operations.GetAssetsByOriginalPath.Input.Headers = .init()
+    ) async throws -> Operations.GetAssetsByOriginalPath.Output {
+        try await getAssetsByOriginalPath(Operations.GetAssetsByOriginalPath.Input(
+            query: query,
+            headers: headers
+        ))
+    }
+    /// Retrieve unique paths
+    ///
+    /// Retrieve a list of unique folder paths from asset original paths.
+    ///
+    /// - Remark: HTTP `GET /view/folder/unique-paths`.
+    /// - Remark: Generated from `#/paths//view/folder/unique-paths/get(getUniqueOriginalPaths)`.
+    public func getUniqueOriginalPaths(headers: Operations.GetUniqueOriginalPaths.Input.Headers = .init()) async throws -> Operations.GetUniqueOriginalPaths.Output {
+        try await getUniqueOriginalPaths(Operations.GetUniqueOriginalPaths.Input(headers: headers))
     }
 }
 

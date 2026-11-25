@@ -23,6 +23,12 @@ struct CollectionDestinationView: View {
             ScopedGridScreen(title: SmartCollection.archive.title, scope: .visibility(.archive), session: session)
         case .smart(.map):
             LibraryMapScreen(session: session)
+        case .smart(.folders):
+            FoldersScreen(path: nil, session: session, store: collections.folders)
+        case .folder(let path):
+            FoldersScreen(path: path, session: session, store: collections.folders)
+        case .folderPhotos(let path):
+            FolderPhotosScreen(path: path, session: session, store: collections.folders)
         case .smart(let smart):
             CollectionGridScreen(title: smart.title, items: items(for: smart), session: session)
         case .album(let album):

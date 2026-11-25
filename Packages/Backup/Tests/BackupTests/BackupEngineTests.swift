@@ -123,6 +123,9 @@ private final class FakeConnection: CloudConnection, @unchecked Sendable {
     func personThumbnailRequest(personID: String) -> URLRequest { URLRequest(url: URL(string: "x:")!) }
     func smartSearch(_ text: String, limit: Int) async throws -> [CloudAsset] { throw unused() }
     func trashRetentionDays() async throws -> Int { throw unused() }
+    func folderPaths() async throws -> [String] { throw unused() }
+    func folderItems(path: String) async throws -> [CloudAsset] { throw unused() }
+    func folderCover(path: String) async throws -> CloudAsset? { throw unused() }
 }
 
 private struct Harness {

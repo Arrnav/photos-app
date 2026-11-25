@@ -92,6 +92,34 @@ public final class AppModel {
                 say("done")
             }
         }
+        // `-FoldersSelfTest`: the server's folder list, tree, covers and one folder's photos (no screen changes).
+        if ProcessInfo.processInfo.arguments.contains("-FoldersSelfTest") {
+            Task { [weak self] in
+                try? await Task.sleep(for: .seconds(8))
+                func say(_ text: String) { FileHandle.standardError.write(Data(("FOLDERTEST " + text + "\n").utf8)) }
+                guard let connection = try? self?.session?.connected() else { return say("not connected to the server") }
+                let clock = ContinuousClock()
+                do {
+                    var started = clock.now
+                    let paths = try await connection.folderPaths()
+                    say("paths \(paths.count) in \(clock.now - started)")
+                    let tree = FolderTree(paths: paths)
+                    let top = tree.subfolders(of: tree.rootPath)
+                    say("root depth \(tree.rootPath.split(separator: "/").count), root has items \(tree.root.hasItems), \(top.count) subfolders: \(top.prefix(6).map(\.name))")
+                    for folder in top.prefix(4) {
+                        started = clock.now
+                        let cover = try await connection.folderCover(path: folder.path)
+                        say("cover \(folder.name): \(cover == nil ? "none" : "found") in \(clock.now - started), \(folder.children.count) subfolders, own photos \(folder.hasItems)")
+                    }
+                    var leaf = tree.root
+                    while let next = tree.subfolders(of: leaf.path).first { leaf = next }
+                    started = clock.now
+                    let items = try await connection.folderItems(path: leaf.path)
+                    say("first leaf \(leaf.name): \(items.count) photos in \(clock.now - started)")
+                } catch { say("error \(error)") }
+                say("done")
+            }
+        }
         if ScrollSelfTest.isEnabled {
             Task {
                 try? await Task.sleep(for: .seconds(6))

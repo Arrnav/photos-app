@@ -58,6 +58,9 @@ filter:
     # Server settings (trash retention), people and smart search (machine learning)
     - getServerConfig
     - searchSmart
+    # Folders (the upload path on the server)
+    - getUniqueOriginalPaths
+    - getAssetsByOriginalPath
     - getAllPeople
     - getPerson
     - updatePerson

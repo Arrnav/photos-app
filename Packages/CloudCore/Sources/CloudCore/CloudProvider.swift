@@ -117,6 +117,15 @@ public protocol CloudConnection: Sendable {
     func personThumbnailRequest(personID: String) -> URLRequest
     /// Search by meaning ("dog on a beach"), newest first.
     func smartSearch(_ text: String, limit: Int) async throws -> [CloudAsset]
+
+    // MARK: Folders (where the originals are stored on the server)
+
+    /// Every folder that directly holds photos in the Library.
+    func folderPaths() async throws -> [String]
+    /// The photos directly in one folder (not in its subfolders).
+    func folderItems(path: String) async throws -> [CloudAsset]
+    /// The newest photo anywhere under a folder, as its cover. One small request.
+    func folderCover(path: String) async throws -> CloudAsset?
     /// How many days deleted items stay in Recently Deleted.
     func trashRetentionDays() async throws -> Int
 }
