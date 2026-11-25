@@ -13,6 +13,7 @@ struct AlbumPickerView: View {
     @State private var albums: [CloudAlbum]?
     @State private var error: String?
     @State private var working = false
+    @State private var query = ""
 
     var body: some View {
         NavigationStack {
@@ -21,7 +22,8 @@ struct AlbumPickerView: View {
                     ContentUnavailableView(shared ? "No Shared Albums" : "No Albums", systemImage: "rectangle.stack",
                                            description: Text("Use New \(shared ? "Shared " : "")Album in the menu to create one."))
                 } else if let albums {
-                    List(albums) { album in
+                    let shown = AlbumSearch.filter(albums, query)
+                    List(shown) { album in
                         Button {
                             add(to: album)
                         } label: {
@@ -33,6 +35,10 @@ struct AlbumPickerView: View {
                         }
                         .disabled(working)
                     }
+                    .overlay {
+                        if shown.isEmpty { ContentUnavailableView.search(text: query) }
+                    }
+                    .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search Albums")
                 } else if let error {
                     ContentUnavailableView("Couldn’t Load Albums", systemImage: "exclamationmark.triangle", description: Text(error))
                 } else {
@@ -68,6 +74,17 @@ struct AlbumPickerView: View {
                 self.error = (error as? CloudError)?.message ?? error.localizedDescription
                 working = false
             }
+        }
+    }
+}
+
+/// Album search by name, as typed (ignores case and accents).
+enum AlbumSearch {
+    static func filter(_ albums: [CloudAlbum], _ query: String) -> [CloudAlbum] {
+        let words = query.split(whereSeparator: \.isWhitespace).map(String.init)
+        guard !words.isEmpty else { return albums }
+        return albums.filter { album in
+            words.allSatisfy { album.name.range(of: $0, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
         }
     }
 }

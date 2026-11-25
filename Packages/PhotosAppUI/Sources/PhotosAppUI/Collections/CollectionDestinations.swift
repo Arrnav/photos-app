@@ -672,11 +672,13 @@ private struct AllAlbumsScreen: View {
     let title: String
     let albums: [CloudAlbum]
     let session: LibrarySession
+    @State private var query = ""
 
     var body: some View {
+        let shown = AlbumSearch.filter(albums, query)
         ScrollView {
             LazyVGrid(columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)], alignment: .leading, spacing: 18) {
-                ForEach(albums) { album in
+                ForEach(shown) { album in
                     NavigationLink(value: CollectionRoute.album(album)) {
                         VStack(alignment: .leading, spacing: 4) {
                             Color.clear
@@ -700,6 +702,10 @@ private struct AllAlbumsScreen: View {
             .padding(.horizontal, 20)
             .padding(.bottom, 20)
         }
+        .overlay {
+            if shown.isEmpty && !query.isEmpty { ContentUnavailableView.search(text: query) }
+        }
+        .searchable(text: $query, prompt: "Search Albums")
         .navigationTitle(title)
         .navigationBarTitleDisplayMode(.large)
     }
