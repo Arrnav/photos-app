@@ -6,6 +6,7 @@ import Photos
 import CloudCore
 import MediaCache
 import Observation
+import SwiftUI
 
 /// App-wide state: accounts, server addresses and reachability, and the active
 /// account's `LibrarySession`. Created once by the app and passed down.
@@ -70,7 +71,7 @@ public final class AppModel {
         if ScreenCapture.isEnabled { ScreenCapture.log("app started") }
         TempFiles.sweepLeftovers()
         // Test snapshots never outlive the test that took them.
-        if !ScreenCapture.isEnabled && !ScreensSelfTest.isEnabled && !EditorSelfTest.isEnabled && !OfflineSelfTest.isEnabled && !VideoEditSelfTest.isEnabled && !SpatialSelfTest.isEnabled { try? FileManager.default.removeItem(at: ScreenCapture.folder) }
+        if !ScreenCapture.isEnabled && !ScreensSelfTest.isEnabled && !EditorSelfTest.isEnabled && !OfflineSelfTest.isEnabled && !VideoEditSelfTest.isEnabled && !SpatialSelfTest.isEnabled && !ProcessInfo.processInfo.arguments.contains("-FoldersSelfTest") { try? FileManager.default.removeItem(at: ScreenCapture.folder) }
         // `-MLSelfTest`: people, smart search and trash retention from the real server.
         if ProcessInfo.processInfo.arguments.contains("-MLSelfTest") {
             Task { [weak self] in
@@ -116,6 +117,27 @@ public final class AppModel {
                     started = clock.now
                     let items = try await connection.folderItems(path: leaf.path)
                     say("first leaf \(leaf.name): \(items.count) photos in \(clock.now - started)")
+                    // The screens: the top level, the first year, and one folder's photos.
+                    if let session = self?.session, let window = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first,
+                       let root = window.rootViewController {
+                        ScreenCapture.reset()
+                        let store = FolderStore()
+                        let screens: [(String, AnyView)] = [
+                            ("folders-top", AnyView(FoldersScreen(path: nil, session: session, store: store))),
+                            ("folders-year", AnyView(FoldersScreen(path: top.first?.path, session: session, store: store))),
+                            ("folders-photos", AnyView(FolderPhotosScreen(path: leaf.path, session: session, store: store))),
+                        ]
+                        for (name, screen) in screens {
+                            let host = UIHostingController(rootView: NavigationStack { screen })
+                            host.modalPresentationStyle = .fullScreen
+                            root.present(host, animated: false)
+                            try? await Task.sleep(for: .seconds(9))
+                            ScreenCapture.snapshot(window, name: name)
+                            say("shown \(name)")
+                            host.dismiss(animated: false)
+                            try? await Task.sleep(for: .seconds(1))
+                        }
+                    }
                 } catch { say("error \(error)") }
                 say("done")
             }
