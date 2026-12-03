@@ -6,7 +6,7 @@
 
 **A native iOS photo library for your own server: it looks, feels and moves like a first-class iOS app, with your pictures on hardware you own.**
 
-![Version](https://img.shields.io/badge/version-0.8.6-blue?style=for-the-badge)
+![Version](https://img.shields.io/badge/version-0.8.7-blue?style=for-the-badge)
 ![Status](https://img.shields.io/badge/status-beta-orange?style=for-the-badge)
 ![Platform](https://img.shields.io/badge/iOS-18%2B%20·%20iOS%2026%20Liquid%20Glass-black?style=for-the-badge)
 ![Swift](https://img.shields.io/badge/Swift-6%20strict%20concurrency-F05138?style=for-the-badge&logo=swift&logoColor=white)
@@ -80,11 +80,12 @@ Photos and personal details are blurred.
 - iPhone photos are edited the iOS way (the original is kept, Revert to Original works); the backup uploads the new version and stacks it with the original in Cloud.
 
 **Collections and Search**
-- Memories, Pinned, Albums, Shared Albums, Media Types, Utilities: Hidden and Recently Deleted (Face ID), Captured by Me, Archive.
+- Memories, Pinned, Albums, Shared Albums, Media Types, Utilities: Hidden and Recently Deleted (Face ID), Captured by Me, Archive, Folders.
+- Folders: browse the folders the server keeps originals in. A folder with subfolders shows four of their covers; a folder of photos shows one.
 - Map of geotagged photos.
 - Reorder and collapse sections; three layouts.
 - Recently Deleted: days left on each item, select to recover or delete for good.
-- Albums: select, share, remove from an album (shared albums too).
+- Albums: Personal and Shared, sorted by most recent or name; select, share, remove from an album (shared albums too). Add to Album shows album covers and has its own search.
 - Partner Sharing: see a partner's whole library, or share yours (shared albums are the way to share only some photos).
 - People from the server's face recognition; name them, or link a contact.
 - Search by place, month, year, season, media type, caption and camera (offline), plus by meaning with the server's smart search. Recents remembered.
@@ -198,7 +199,8 @@ A free developer account (Personal Team) works. Free profiles last 7 days, so ru
 - **Select:** tap **Select**, then tap or drag across photos. Share, delete or add to an album from the bottom bar.
 - **Delete:** removes the photo from this iPhone and from Cloud (iOS asks first). Recover it from Collections › **Recently Deleted**.
 - **Hide:** ··· › Hide. Find it in Collections › Utilities › **Hidden** with Face ID (the first time, set a 6-digit PIN). Select there to share, delete or unhide.
-- **Search:** places, dates, people, or what's in the photo ("dog on a beach").
+- **Search:** places, dates, people, album names, or what's in the photo ("dog on a beach").
+- **Folders:** Collections › Utilities › **Folders** browses the folders on the server.
 - **People:** Collections › People. Tap a person to rename or link them to a contact.
 
 **Settings** (account picture › Cloud Server Settings)
