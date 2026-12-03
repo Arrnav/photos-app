@@ -395,7 +395,7 @@ private struct EmptyCollectionCard: View {
 }
 
 /// A square card with a cover photo and its name at the bottom left.
-private struct CoverCard<Cover: View>: View {
+struct CoverCard<Cover: View>: View {
     let title: String
     let size: CGFloat
     var badge: String?
@@ -451,7 +451,7 @@ private struct SmartCard: View {
     }
 }
 
-private struct AlbumCard: View {
+struct AlbumCard: View {
     let album: CloudAlbum
     let pipeline: RemoteImagePipeline
     let size: CGFloat

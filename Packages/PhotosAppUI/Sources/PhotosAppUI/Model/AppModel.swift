@@ -93,6 +93,32 @@ public final class AppModel {
                 say("done")
             }
         }
+        // `-AlbumsSelfTest`: shows the Albums page and the Add to Album sheet for screenshots (nothing is added).
+        if ProcessInfo.processInfo.arguments.contains("-AlbumsSelfTest") {
+            Task { [weak self] in
+                try? await Task.sleep(for: .seconds(8))
+                func say(_ text: String) { FileHandle.standardError.write(Data(("ALBUMSTEST " + text + "\n").utf8)) }
+                guard let session = self?.session,
+                      let root = UIApplication.shared.connectedScenes.compactMap({ ($0 as? UIWindowScene)?.keyWindow }).first?.rootViewController
+                else { return say("no session") }
+                let page = UIHostingController(rootView: NavigationStack {
+                    AlbumsScreen(shared: false, session: session, collections: CollectionsModel())
+                })
+                page.modalPresentationStyle = .fullScreen
+                root.present(page, animated: false)
+                try? await Task.sleep(for: .seconds(4))
+                say("show albums")
+                try? await Task.sleep(for: .seconds(8))
+                page.dismiss(animated: false)
+                let picker = UIHostingController(rootView: AlbumPickerView(session: session, shared: false, assetIDs: []) { _ in })
+                root.present(picker, animated: true)
+                try? await Task.sleep(for: .seconds(4))
+                say("show picker")
+                try? await Task.sleep(for: .seconds(8))
+                picker.dismiss(animated: true)
+                say("done")
+            }
+        }
         // `-FoldersSelfTest`: the server's folder list, tree, covers and one folder's photos (no screen changes).
         if ProcessInfo.processInfo.arguments.contains("-FoldersSelfTest") {
             Task { [weak self] in

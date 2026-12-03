@@ -17,6 +17,8 @@ struct SearchScreen: View {
     @State private var smartResults: [TimelineItem] = []
     @State private var isSmartSearching = false
     @State private var people: [CloudPerson] = []
+    /// Every album (own and shared), so typing an album's name finds it.
+    @State private var albums: [CloudAlbum] = []
     @State private var searchedText = ""
     @State private var suggestions: [String] = []
     @State private var recentQueries = SearchHistory.queries
@@ -31,6 +33,7 @@ struct SearchScreen: View {
     private enum Route: Hashable {
         case viewed, shared
         case person(CloudPerson)
+        case album(CloudAlbum)
     }
 
     /// Local matches first, then smart matches not already among them.
@@ -43,6 +46,12 @@ struct SearchScreen: View {
         let query = text.trimmingCharacters(in: .whitespaces).lowercased()
         guard query.count >= 2 else { return [] }
         return people.filter { !$0.name.isEmpty && $0.name.lowercased().contains(query) }
+    }
+
+    private var matchingAlbums: [CloudAlbum] {
+        let query = text.trimmingCharacters(in: .whitespaces)
+        guard !query.isEmpty else { return [] }
+        return AlbumSort.recent.sorted(AlbumSearch.filter(albums, query))
     }
 
     var body: some View {
@@ -67,6 +76,9 @@ struct SearchScreen: View {
             .navigationDestination(for: Route.self) { route in
                 if case .person(let person) = route {
                     PersonScreen(person: person, session: session)
+                } else if case .album(let album) = route {
+                    CollectionDestinationView(route: .album(album), session: session, collections: CollectionsModel(),
+                                              myUserID: session.account.userID, shellUI: ui)
                 } else {
                     let ids = route == .viewed ? viewed : shared
                     let byID = Dictionary(session.timeline.items.map { ($0.id, $0) }, uniquingKeysWith: { a, _ in a })
@@ -84,6 +96,12 @@ struct SearchScreen: View {
             let year = Calendar.current.component(.year, from: .now)
             suggestions = places.map { String(localized: "\($0)") } + [String(localized: "Videos in \(String(year))"), String(localized: "Favourites")]
             people = orderedPeople((try? await session.people()) ?? [])
+            if albums.isEmpty, session.connection != nil {
+                async let owned = session.albums(shared: false)
+                async let shared = session.albums(shared: true)
+                var seen = Set<String>()
+                albums = (((try? await owned) ?? []) + ((try? await shared) ?? [])).filter { seen.insert($0.id).inserted }
+            }
         }
         .task(id: text) {
             let query = text
@@ -227,6 +245,26 @@ struct SearchScreen: View {
         .scrollIndicators(.hidden)
     }
 
+    private func albumStrip(_ albums: [CloudAlbum]) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Albums")
+                .font(.system(size: 22, weight: .bold))
+                .padding(.horizontal, 20)
+            ScrollView(.horizontal) {
+                HStack(spacing: 12) {
+                    ForEach(albums) { album in
+                        NavigationLink(value: Route.album(album)) {
+                            AlbumCard(album: album, pipeline: session.pipeline, size: 120, thumbhash: nil)
+                        }
+                        .buttonStyle(.plain)
+                    }
+                }
+                .padding(.horizontal, 20)
+            }
+            .scrollIndicators(.hidden)
+        }
+    }
+
     private var hasRecents: Bool {
         !recentQueries.isEmpty || item(for: viewed.first) != nil || item(for: shared.first) != nil
     }
@@ -243,6 +281,10 @@ struct SearchScreen: View {
         return VStack(alignment: .leading, spacing: 8) {
             if !matchingPeople.isEmpty {
                 peopleStrip(matchingPeople)
+                    .padding(.top, 12)
+            }
+            if !matchingAlbums.isEmpty {
+                albumStrip(matchingAlbums)
                     .padding(.top, 12)
             }
             HStack(spacing: 8) {

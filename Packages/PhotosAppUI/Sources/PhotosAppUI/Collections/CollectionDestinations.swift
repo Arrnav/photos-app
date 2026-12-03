@@ -36,7 +36,7 @@ struct CollectionDestinationView: View {
         case .memory(let memory):
             CollectionGridScreen(title: memory.title, subtitle: memory.subtitle, items: memory.assets.map(TimelineItem.init).reversed(), session: session)
         case .allAlbums(let shared):
-            AllAlbumsScreen(title: shared ? String(localized: "Shared Albums") : String(localized: "Albums"), albums: (shared ? collections.sharedAlbums : collections.albums) ?? [], session: session)
+            AlbumsScreen(shared: shared, session: session, collections: collections)
         case .items(let title, let assetIDs):
             let ids = Set(assetIDs)
             CollectionGridScreen(title: title, items: session.timeline.items.filter { ids.contains($0.id) }, session: session)
@@ -674,49 +674,6 @@ private struct AlbumScreen: View {
 }
 
 /// Albums › : every album as a two-column grid of covers.
-private struct AllAlbumsScreen: View {
-    let title: String
-    let albums: [CloudAlbum]
-    let session: LibrarySession
-    @State private var query = ""
-
-    var body: some View {
-        let shown = AlbumSearch.filter(albums, query)
-        ScrollView {
-            LazyVGrid(columns: [GridItem(.flexible(), spacing: 14), GridItem(.flexible(), spacing: 14)], alignment: .leading, spacing: 18) {
-                ForEach(shown) { album in
-                    NavigationLink(value: CollectionRoute.album(album)) {
-                        VStack(alignment: .leading, spacing: 4) {
-                            Color.clear
-                                .aspectRatio(1, contentMode: .fit)
-                                .overlay {
-                                    if let cover = album.thumbnailAssetID {
-                                        PipelineImage(assetID: cover, thumbhash: nil, pipeline: session.pipeline, pixelSize: 600)
-                                    } else {
-                                        Color(.secondarySystemBackground)
-                                            .overlay { Image(systemName: "photo.on.rectangle").font(.title).foregroundStyle(.tertiary) }
-                                    }
-                                }
-                                .clipShape(RoundedRectangle(cornerRadius: 14, style: .continuous))
-                            Text(album.name).font(.subheadline.weight(.semibold)).lineLimit(1)
-                            Text(album.assetCount.formatted()).font(.subheadline).foregroundStyle(.secondary)
-                        }
-                    }
-                    .buttonStyle(.plain)
-                }
-            }
-            .padding(.horizontal, 20)
-            .padding(.bottom, 20)
-        }
-        .overlay {
-            if shown.isEmpty && !query.isEmpty { ContentUnavailableView.search(text: query) }
-        }
-        .searchable(text: $query, prompt: "Search Albums")
-        .navigationTitle(title)
-        .navigationBarTitleDisplayMode(.large)
-    }
-}
-
 private struct AllMemoriesScreen: View {
     let memories: [CloudMemory]
     let session: LibrarySession

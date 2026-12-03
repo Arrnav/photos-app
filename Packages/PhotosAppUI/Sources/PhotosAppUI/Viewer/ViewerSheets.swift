@@ -3,7 +3,9 @@ import MapKit
 import Persistence
 import SwiftUI
 
-/// Add To › Album / Shared Album: pick an existing album.
+/// Add To › Album / Shared Album, as in the reference: ✕ at the left, a prominent + (new album)
+/// at the right, three columns of album cards, and at the bottom ··· (sort) and a search button
+/// that opens the search field over the keyboard ("Search your albums").
 struct AlbumPickerView: View {
     let session: LibrarySession
     let shared: Bool
@@ -14,50 +16,93 @@ struct AlbumPickerView: View {
     @State private var error: String?
     @State private var working = false
     @State private var query = ""
+    @State private var creating = false
+    @AppStorage(AlbumSort.storageKey) private var sort = AlbumSort.recent
 
     var body: some View {
         NavigationStack {
-            Group {
-                if let albums, albums.isEmpty {
-                    ContentUnavailableView(shared ? "No Shared Albums" : "No Albums", systemImage: "rectangle.stack",
-                                           description: Text("Use New \(shared ? "Shared " : "")Album in the menu to create one."))
-                } else if let albums {
-                    let shown = AlbumSearch.filter(albums, query)
-                    List(shown) { album in
-                        Button {
-                            add(to: album)
-                        } label: {
-                            HStack {
-                                Label(album.name, systemImage: album.isShared ? "person.2.fill" : "rectangle.stack")
-                                Spacer()
-                                Text(album.assetCount.formatted()).foregroundStyle(.secondary)
-                            }
+            content
+                .navigationTitle(shared ? "Add to Shared Album" : "Add to Album")
+                .navigationBarTitleDisplayMode(.inline)
+                .toolbar { toolbar }
+                .searchable(text: $query, prompt: Text("Search your albums"))
+                .modifier(MinimizedSearch())
+                .task { await load() }
+                .sheet(isPresented: $creating) {
+                    NewAlbumView(session: session, shared: shared, assetIDs: assetIDs) { message in
+                        dismiss()
+                        onDone(message)
+                    }
+                }
+        }
+    }
+
+    @ViewBuilder
+    private var content: some View {
+        if let albums, albums.isEmpty {
+            ContentUnavailableView(shared ? "No Shared Albums" : "No Albums", systemImage: "rectangle.stack",
+                                   description: Text("Tap + to make one."))
+        } else if let albums {
+            let shown = AlbumSearch.filter(sort.sorted(albums), query)
+            ScrollView {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 12), count: 3), spacing: 12) {
+                    ForEach(shown) { album in
+                        Button { add(to: album) } label: {
+                            AlbumGridCard(album: album, pipeline: session.pipeline)
                         }
+                        .buttonStyle(.plain)
                         .disabled(working)
                     }
-                    .overlay {
-                        if shown.isEmpty { ContentUnavailableView.search(text: query) }
-                    }
-                    .searchable(text: $query, placement: .navigationBarDrawer(displayMode: .always), prompt: "Search Albums")
-                } else if let error {
-                    ContentUnavailableView("Couldn’t Load Albums", systemImage: "exclamationmark.triangle", description: Text(error))
-                } else {
-                    ProgressView()
                 }
+                .padding(.horizontal, 20)
+                .padding(.vertical, 8)
             }
-            .navigationTitle(shared ? "Add to Shared Album" : "Add to Album")
-            .navigationBarTitleDisplayMode(.inline)
-            .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+            .overlay {
+                if shown.isEmpty { ContentUnavailableView.search(text: query) }
             }
-            .task { await load() }
+            .alert("Couldn’t Add", isPresented: Binding(get: { error != nil }, set: { if !$0 { error = nil } })) {
+                Button("OK", role: .cancel) {}
+            } message: {
+                Text(error ?? "")
+            }
+        } else if let error {
+            ContentUnavailableView("Couldn’t Load Albums", systemImage: "exclamationmark.triangle", description: Text(error))
+        } else {
+            ProgressView()
+        }
+    }
+
+    @ToolbarContentBuilder
+    private var toolbar: some ToolbarContent {
+        ToolbarItem(placement: .cancellationAction) {
+            Button { dismiss() } label: { Image(systemName: "xmark") }
+                .accessibilityLabel("Cancel")
+        }
+        ToolbarItem(placement: .confirmationAction) {
+            Button { creating = true } label: { Image(systemName: "plus") }
+                .modifier(ProminentGlass())
+                .accessibilityLabel(shared ? "New Shared Album" : "New Album")
+        }
+        ToolbarItem(placement: .bottomBar) {
+            Menu {
+                Picker("Sort By", selection: $sort) {
+                    ForEach(AlbumSort.allCases) { Text($0.title).tag($0) }
+                }
+            } label: {
+                Image(systemName: "ellipsis")
+            }
+            .accessibilityLabel("More")
+        }
+        if #available(iOS 26.0, *) {
+            ToolbarSpacer(.flexible, placement: .bottomBar)
+            DefaultToolbarItem(kind: .search, placement: .bottomBar)
         }
     }
 
     private func load() async {
         do {
             let all = try await session.albums(shared: shared)
-            albums = all.filter { $0.isShared == shared }.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }
+            albums = all.filter { $0.isShared == shared }
         } catch {
             self.error = (error as? CloudError)?.message ?? error.localizedDescription
         }
@@ -78,13 +123,24 @@ struct AlbumPickerView: View {
     }
 }
 
-/// Album search by name, as typed (ignores case and accents).
-enum AlbumSearch {
-    static func filter(_ albums: [CloudAlbum], _ query: String) -> [CloudAlbum] {
-        let words = query.split(whereSeparator: \.isWhitespace).map(String.init)
-        guard !words.isEmpty else { return albums }
-        return albums.filter { album in
-            words.allSatisfy { album.name.range(of: $0, options: [.caseInsensitive, .diacriticInsensitive]) != nil }
+/// The reference's blue filled circle for the sheet's main action (iOS 26 glass; plain tint before).
+private struct ProminentGlass: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.buttonStyle(.glassProminent).tint(.blue)
+        } else {
+            content.tint(.blue)
+        }
+    }
+}
+
+/// On iOS 26 the search field waits behind a search button in the bottom bar; before, it sits under the title.
+private struct MinimizedSearch: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(iOS 26.0, *) {
+            content.searchToolbarBehavior(.minimize)
+        } else {
+            content
         }
     }
 }
