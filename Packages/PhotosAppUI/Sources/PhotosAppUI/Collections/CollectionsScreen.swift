@@ -410,7 +410,7 @@ struct CoverCard<Cover: View>: View {
             }
             .overlay(alignment: .bottomLeading) {
                 Text(title)
-                    .font(.system(size: size < 100 ? 13 : 16, weight: .semibold))
+                    .font(.system(size: size < 100 ? 13 : size < 140 ? 14 : 16, weight: .semibold))
                     .foregroundStyle(.white)
                     .lineLimit(2)
                     .multilineTextAlignment(.leading)
