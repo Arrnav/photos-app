@@ -150,7 +150,7 @@ public final class LibrarySession {
         }
         Task.detached(priority: .background) { [pipeline, originals] in
             await pipeline.trimDiskCache(toBytes: Self.thumbnailCacheLimitBytes, keepingThumbnails: Self.keepsAllThumbnails)
-            await originals.trim(toBytes: Self.originalsCacheLimitBytes)
+            await originals.setLimit(Self.originalsCacheLimitBytes)
         }
     }
 
@@ -529,7 +529,7 @@ public final class LibrarySession {
         if let thumbnails { UserDefaults.standard.set(thumbnails, forKey: "cache.thumbnailLimit") }
         if let originalsLimit { UserDefaults.standard.set(originalsLimit, forKey: "cache.originalsLimit") }
         await pipeline.trimDiskCache(toBytes: Self.thumbnailCacheLimitBytes, keepingThumbnails: Self.keepsAllThumbnails)
-        await originals.trim(toBytes: Self.originalsCacheLimitBytes)
+        await originals.setLimit(Self.originalsCacheLimitBytes)
     }
 
     public func originalsCacheSize() async -> Int {

@@ -52,6 +52,11 @@ final class VideoPlayback {
     enum ProgressiveEvent { case finished(URL), failed }
     private var onProgressiveEvent: ((ProgressiveEvent) -> Void)?
     private var reportedFinish = false
+    /// The complete download, once cached: the player moves to it when the video next ends.
+    private var localCopy: URL?
+
+    /// Called with the cached file when a progressive download completes.
+    func adoptLocalCopy(_ url: URL) { localCopy = url }
     private var holdFraction: Double?
     private var bufferObservation: NSKeyValueObservation?
     private var holdWatch: Task<Void, Never>?
@@ -261,6 +266,14 @@ final class VideoPlayback {
         endObserver = NotificationCenter.default.addObserver(forName: AVPlayerItem.didPlayToEndTimeNotification, object: item, queue: .main) { [weak self] _ in
             MainActor.assumeIsolated {
                 guard let self else { return }
+                if let local = self.localCopy {
+                    // From the cached file from now on (smooth loops and seeks, no loader).
+                    self.localCopy = nil
+                    self.progressive?.cancel()
+                    self.progressive = nil
+                    self.downloadFraction = nil
+                    self.use(AVPlayerItem(url: local))
+                }
                 self.player.seek(to: .zero)
                 if self.loops { self.player.play() } else { self.wantsPlay = false }
             }

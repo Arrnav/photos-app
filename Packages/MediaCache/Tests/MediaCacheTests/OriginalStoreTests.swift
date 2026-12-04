@@ -156,3 +156,41 @@ private func folder() -> URL {
         #expect(cache.size(matching: { $0.hasSuffix(".thumbnail") }) == 100)
     }
 }
+
+@Suite struct OriginalCacheLimitTests {
+    private func add(_ id: String, to store: OriginalStore, ageSeconds: TimeInterval = 0) async throws {
+        let file = FileManager.default.temporaryDirectory.appending(path: "progressive-test-\(UUID().uuidString)")
+        try Data(repeating: 1, count: 100).write(to: file)
+        let url = try await store.adopt(assetID: id, fileName: "\(id).mov", file: file)
+        if ageSeconds > 0 {
+            try FileManager.default.setAttributes([.modificationDate: Date.now.addingTimeInterval(-ageSeconds)], ofItemAtPath: url.path)
+        }
+    }
+
+    @Test func evictsLeastRecentlyUsedAfterEachNewOriginal() async throws {
+        let store = OriginalStore(directory: folder(), downloader: FakeFileDownloader(bytes: Data())) { mediaSource }
+        await store.setLimit(250)
+        try await add("a", to: store, ageSeconds: 300)
+        try await add("b", to: store, ageSeconds: 200)
+        try await add("c", to: store, ageSeconds: 100)
+        // Three files (300 bytes) over a 250-byte limit: the least recently used one went.
+        #expect(store.cachedFile(assetID: "a") == nil)
+        // Watching b again makes it recent, so the next new original pushes out c instead.
+        #expect(store.cachedFile(assetID: "b") != nil)
+        try await add("d", to: store)
+        #expect(store.cachedFile(assetID: "c") == nil)
+        #expect(store.cachedFile(assetID: "b") != nil)
+        #expect(store.cachedFile(assetID: "d") != nil)
+        #expect(store.size() <= 250)
+    }
+
+    @Test func keepsTheNewestEvenWhenItAloneIsOverTheLimit() async throws {
+        let store = OriginalStore(directory: folder(), downloader: FakeFileDownloader(bytes: Data())) { mediaSource }
+        await store.setLimit(1000)
+        try await add("old", to: store, ageSeconds: 100)
+        await store.setLimit(50)
+        try await add("big", to: store)
+        #expect(store.cachedFile(assetID: "old") == nil)
+        #expect(store.cachedFile(assetID: "big") != nil)
+    }
+}

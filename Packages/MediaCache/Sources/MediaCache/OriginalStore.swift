@@ -98,6 +98,10 @@ public actor OriginalStore {
         let progress: ProgressRelay
     }
     private var inFlight: [String: InFlight] = [:]
+    /// The size the cache is held to (Settings › Storage); trimmed after every new original.
+    private var limitBytes = Int.max
+    /// Free space a download must leave on the phone; older cached originals make way first.
+    public static let reserveBytes = 1_500_000_000
 
     public init(directory: URL, offlineDirectory: URL? = nil, downloader: any FileDownloader, source: @escaping SourceProvider) {
         self.directory = directory
@@ -146,6 +150,7 @@ public actor OriginalStore {
                     let destination = destinationFolder.appending(path: safeName)
                     try? FileManager.default.removeItem(at: destination)
                     try FileManager.default.moveItem(at: temp, to: destination)
+                    await self.keepWithinLimit(newest: destination)
                     return destination
                 }
             }
@@ -228,7 +233,41 @@ public actor OriginalStore {
         let destination = destinationFolder.appending(path: Self.safeFileName(fileName, fallback: assetID))
         try? FileManager.default.removeItem(at: destination)
         try FileManager.default.moveItem(at: file, to: destination)
+        keepWithinLimit(newest: destination)
         return destination
+    }
+
+    /// The cache's size limit; it shrinks to fit straight away.
+    public func setLimit(_ bytes: Int) {
+        limitBytes = bytes
+        trimmer.trim(toBytes: bytes)
+    }
+
+    /// Least recently used originals go until the cache fits its limit. The one just added
+    /// stays even if it alone is over the limit (it goes first next time).
+    private func keepWithinLimit(newest: URL) {
+        let name = newest.lastPathComponent
+        // The kept file isn't counted by the trimmer, so the others get the limit minus its size.
+        let size = (try? newest.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0
+        trimmer.trim(toBytes: max(0, limitBytes - size), keeping: { $0 == name })
+    }
+
+    /// Makes room on the phone for a download of `bytes`: if it would leave less than
+    /// `reserveBytes` free, least recently used originals are removed first. False when even
+    /// an empty cache wouldn't leave enough (the caller should stream without keeping a copy).
+    public func makeRoom(for bytes: Int) -> Bool {
+        guard let free = Self.freeBytes() else { return true }
+        let shortfall = bytes + Self.reserveBytes - free
+        guard shortfall > 0 else { return true }
+        let cached = trimmer.size()
+        trimmer.trim(toBytes: max(0, cached - shortfall))
+        return (Self.freeBytes() ?? 0) >= bytes + Self.reserveBytes
+    }
+
+    private static func freeBytes() -> Int? {
+        let home = URL(fileURLWithPath: NSHomeDirectory())
+        let values = try? home.resourceValues(forKeys: [.volumeAvailableCapacityForImportantUsageKey])
+        return values?.volumeAvailableCapacityForImportantUsage.map(Int.init)
     }
 
     /// Removes these assets' cached originals (not those kept offline).

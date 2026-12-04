@@ -598,6 +598,25 @@ final class ViewerPageCell: UICollectionViewCell {
     /// and the original is fetched first. It then plays from the phone, seeks instantly, and
     /// opens at once next time (the originals cache keeps it).
     private func loadCloudVideo(_ playback: VideoPlayback, item: TimelineItem, media: ViewerMedia) {
+        // First make room on the phone (older cached originals go). Without room, stream and
+        // keep no copy, so a nearly full phone is never filled up.
+        isFetchingVideo = true
+        let bytes = fileBytes ?? 0
+        videoFetch = Task { [weak self, weak playback] in
+            let room = await media.originals.makeRoom(for: bytes)
+            guard !Task.isCancelled, let self, let playback, self.video === playback else { return }
+            self.isFetchingVideo = false
+            if room {
+                self.beginCloudVideo(playback, item: item, media: media)
+            } else {
+                VideoFetchLog.say("not enough free space: streaming without keeping a copy")
+                self.streamCloudVideo(playback, id: item.id, media: media, holdUntil: 0.5)
+            }
+            self.videoChanged()
+        }
+    }
+
+    private func beginCloudVideo(_ playback: VideoPlayback, item: TimelineItem, media: ViewerMedia) {
         let id = item.id
         if VideoFetchLog.forcesStreamHold {
             streamCloudVideo(playback, id: id, media: media, holdUntil: 0.5)
@@ -642,7 +661,11 @@ final class ViewerPageCell: UICollectionViewCell {
             switch event {
             case .finished(let file):
                 // Complete: keep it with the other originals, so the next viewing is instant.
-                Task { _ = try? await media.originals.adopt(assetID: id, fileName: name, file: file) }
+                Task { [weak playback] in
+                    if let kept = try? await media.originals.adopt(assetID: id, fileName: name, file: file) {
+                        playback?.adoptLocalCopy(kept)
+                    }
+                }
                 VideoFetchLog.say("download complete, kept for next time")
             case .failed:
                 guard let self, let playback, self.video === playback else { return }
