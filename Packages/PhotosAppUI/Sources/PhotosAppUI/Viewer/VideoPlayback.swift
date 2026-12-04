@@ -42,6 +42,16 @@ final class VideoPlayback {
     private var wantsPlay = false
     /// While true, playback waits for the stream to buffer (see `loadStream(holdUntilBuffered:)`).
     private(set) var isHolding = false
+    /// The player has run out of data and waits for more (the spinner shows again).
+    private(set) var isWaitingForData = false
+    /// How much of a progressively loaded video has arrived (nil when it isn't one).
+    private(set) var downloadFraction: Double?
+    private var progressive: ProgressiveVideoLoader?
+    private var expectedDuration: Double = 0
+    private var latestProgress: ProgressiveVideoLoader.Progress?
+    enum ProgressiveEvent { case finished(URL), failed }
+    private var onProgressiveEvent: ((ProgressiveEvent) -> Void)?
+    private var reportedFinish = false
     private var holdFraction: Double?
     private var bufferObservation: NSKeyValueObservation?
     private var holdWatch: Task<Void, Never>?
@@ -68,9 +78,11 @@ final class VideoPlayback {
         }
         rateObservation = player.observe(\.timeControlStatus, options: [.new]) { [weak self] player, _ in
             let playing = player.timeControlStatus != .paused
+            let waiting = player.timeControlStatus == .waitingToPlayAtSpecifiedRate
             Task { @MainActor in
-                guard let self, self.isPlaying != playing else { return }
+                guard let self, self.isPlaying != playing || self.isWaitingForData != waiting else { return }
                 self.isPlaying = playing
+                self.isWaitingForData = waiting
                 self.onChange?()
             }
         }
@@ -78,6 +90,9 @@ final class VideoPlayback {
 
     func tearDown() {
         loadTask?.cancel()
+        progressive?.cancel()
+        progressive = nil
+        onProgressiveEvent = nil
         holdWatch?.cancel()
         bufferObservation = nil
         if let phoneRequest { PHImageManager.default().cancelImageRequest(phoneRequest) }
@@ -159,13 +174,69 @@ final class VideoPlayback {
         onChange?()
     }
 
+    /// A Cloud video that plays while it downloads (see `ProgressiveVideoLoader`). Playback waits
+    /// until the rest should arrive before it's needed, judged from the download's speed so far.
+    func loadProgressive(_ loader: ProgressiveVideoLoader, expectedDuration: Double, onEvent: @escaping (ProgressiveEvent) -> Void) {
+        progressive = loader
+        self.expectedDuration = expectedDuration
+        onProgressiveEvent = onEvent
+        isHolding = true
+        holdFraction = nil
+        downloadFraction = 0
+        loader.onProgress = { [weak self] progress in
+            Task { @MainActor in self?.progressChanged(progress) }
+        }
+        use(AVPlayerItem(asset: loader.makeAsset()))
+        loader.start()
+    }
+
+    private func progressChanged(_ progress: ProgressiveVideoLoader.Progress) {
+        guard progressive != nil else { return }
+        latestProgress = progress
+        if progress.total > 0 { downloadFraction = Double(progress.downloaded) / Double(progress.total) }
+        if progress.failed {
+            onProgressiveEvent?(.failed)
+            return
+        }
+        if progress.isFinished, !reportedFinish, let file = progressive?.fileURL {
+            reportedFinish = true
+            onProgressiveEvent?(.finished(file))
+        }
+        checkProgressiveHold()
+        onChange?()
+    }
+
+    /// Safe to start when what's left will arrive in 85 % of the playing time at the speed so far.
+    private func checkProgressiveHold() {
+        guard isHolding, progressive != nil, isReady, let progress = latestProgress, progress.total > 0 else { return }
+        let length = duration > 0 ? duration : expectedDuration
+        let remaining = Double(progress.total - progress.downloaded)
+        let enoughStarted = progress.downloaded >= min(progress.total, 3 << 20)
+        if progress.isFinished || (enoughStarted && progress.bytesPerSecond > 0 && length > 0 && remaining / progress.bytesPerSecond <= length * 0.85) {
+            VideoFetchLog.say(String(format: "starting at %.0f %% downloaded (%.1f MB/s)", 100 * Double(progress.downloaded) / Double(progress.total), progress.bytesPerSecond / 1e6))
+            releaseHold()
+        }
+    }
+
     /// A local file (e.g. a downloaded original or a Live Photo's motion part).
     func loadFile(_ url: URL) {
         use(AVPlayerItem(url: url))
     }
 
+    private var stallObserver: NSObjectProtocol?
+
     private func use(_ item: AVPlayerItem) {
         player.replaceCurrentItem(with: item)
+        if VideoFetchLog.isEnabled {
+            let source = (item.asset as? AVURLAsset)?.url.isFileURL == true ? "file" : "stream"
+            VideoFetchLog.say("playing from \(source)")
+            if let stallObserver { NotificationCenter.default.removeObserver(stallObserver) }
+            stallObserver = NotificationCenter.default.addObserver(forName: AVPlayerItem.playbackStalledNotification, object: item, queue: .main) { [weak self] _ in
+                MainActor.assumeIsolated {
+                    VideoFetchLog.say(String(format: "STALLED at %.1f s (buffered to %.1f s)", self?.currentTime ?? 0, self?.bufferedEnd() ?? 0))
+                }
+            }
+        }
         statusObservation = item.observe(\.status, options: [.new]) { [weak self] item, _ in
             let ready = item.status == .readyToPlay
             let failed = item.status == .failed ? item.error?.localizedDescription : nil
@@ -175,6 +246,7 @@ final class VideoPlayback {
                 if let failed { Log.media.error("Video failed: \(failed, privacy: .public)") }
                 self.isReady = ready
                 if ready { self.duration = seconds.isFinite ? seconds : 0 }
+                if ready, self.progressive != nil { self.checkProgressiveHold() }
                 if ready, self.isHolding, self.duration > 0, let fraction = self.holdFraction {
                     // Ask AVPlayer to buffer well past the point where playback may start.
                     self.player.currentItem?.preferredForwardBufferDuration = self.duration * fraction + 10
@@ -199,6 +271,9 @@ final class VideoPlayback {
     func switchSource(to url: URL) {
         let time = player.currentTime()
         let resume = wantsPlay || isPlaying
+        progressive?.cancel()
+        progressive = nil
+        downloadFraction = nil
         holdWatch?.cancel()
         bufferObservation = nil
         holdFraction = nil

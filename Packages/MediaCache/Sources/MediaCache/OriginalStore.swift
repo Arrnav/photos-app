@@ -218,6 +218,19 @@ public actor OriginalStore {
         return folder.appending(path: name)
     }
 
+    /// Takes a complete original downloaded elsewhere (a video fetched while it played) into the
+    /// cache, so the next viewing needs no download. Returns where it now is.
+    @discardableResult
+    public func adopt(assetID: String, fileName: String, file: URL) throws -> URL {
+        if let cached = cachedFile(assetID: assetID) { return cached }
+        let destinationFolder = folder(for: assetID)
+        try FileManager.default.createDirectory(at: destinationFolder, withIntermediateDirectories: true)
+        let destination = destinationFolder.appending(path: Self.safeFileName(fileName, fallback: assetID))
+        try? FileManager.default.removeItem(at: destination)
+        try FileManager.default.moveItem(at: file, to: destination)
+        return destination
+    }
+
     /// Removes these assets' cached originals (not those kept offline).
     public func forget(assetIDs: some Sequence<String>) {
         for id in assetIDs { try? FileManager.default.removeItem(at: folder(for: id)) }

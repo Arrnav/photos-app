@@ -8,7 +8,7 @@ import Foundation
 enum TempFiles {
     /// Our working folders, and the share sheet's own copies of shared files.
     private static let prefixes = [
-        "share-", "phone-export-", "original-", "edit-", "duplicate-", "selftest-", "video-test-",
+        "share-", "phone-export-", "original-", "progressive-", "edit-", "duplicate-", "selftest-", "video-test-",
         "log-export", "airplay-clips", "render.", ".com.apple.ShareSheet.Activity.", "TemporaryItems",
     ]
 
