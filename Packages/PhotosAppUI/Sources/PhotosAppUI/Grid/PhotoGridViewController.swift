@@ -758,7 +758,9 @@ extension PhotoGridViewController: UICollectionViewDataSource, UICollectionViewD
         DispatchQueue.main.asyncAfter(deadline: .now() + 5) { [weak self] in
             guard let self, self.presentedViewController == nil else { return }
             let older = self.items.prefix(max(self.items.count - 200, 0))
-            guard let index = older.lastIndex(where: { $0.isVideo && $0.isRemote && $0.localID == nil && (10_000...60_000).contains($0.durationMs ?? 0) }) else {
+            // The big-video run takes the next one (the first may already be cached).
+            let candidates = older.indices.filter { older[$0].isVideo && older[$0].isRemote && older[$0].localID == nil && (10_000...60_000).contains(older[$0].durationMs ?? 0) }
+            guard let index = candidates.dropLast(VideoFetchLog.forcesStreamHold ? 1 : 0).last else {
                 return VideoFetchLog.say("no Cloud-only video of 10–60 s found")
             }
             let path = IndexPath(item: index, section: 0)
