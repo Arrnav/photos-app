@@ -40,6 +40,11 @@ final class VideoPlayback {
     private var loadTask: Task<Void, Never>?
     private var phoneRequest: PHImageRequestID?
     private var wantsPlay = false
+    /// While true, playback waits for the stream to buffer (see `loadStream(holdUntilBuffered:)`).
+    private(set) var isHolding = false
+    private var holdFraction: Double?
+    private var bufferObservation: NSKeyValueObservation?
+    private var holdWatch: Task<Void, Never>?
 
     init() {
         player.allowsExternalPlayback = true
@@ -73,6 +78,8 @@ final class VideoPlayback {
 
     func tearDown() {
         loadTask?.cancel()
+        holdWatch?.cancel()
+        bufferObservation = nil
         if let phoneRequest { PHImageManager.default().cancelImageRequest(phoneRequest) }
         player.pause()
         player.replaceCurrentItem(with: nil)
@@ -100,9 +107,56 @@ final class VideoPlayback {
     }
 
     /// A Cloud video, streamed with range requests (the original file; no transcoding).
-    func loadStream(url: URL, headers: [String: String]) {
+    /// With `holdUntilBuffered`, playback waits until that share of the video is buffered
+    /// (or the buffer stops growing), so a slow server can't make it stutter.
+    func loadStream(url: URL, headers: [String: String], holdUntilBuffered fraction: Double? = nil) {
         let asset = AVURLAsset(url: url, options: ["AVURLAssetHTTPHeaderFieldsKey": headers])
-        use(AVPlayerItem(asset: asset))
+        let item = AVPlayerItem(asset: asset)
+        holdFraction = fraction
+        isHolding = fraction != nil
+        use(item)
+        guard fraction != nil else { return }
+        bufferObservation = item.observe(\.loadedTimeRanges, options: [.new]) { [weak self] _, _ in
+            Task { @MainActor in self?.checkHold() }
+        }
+        // AVPlayer may cap its buffer below the target: release once it stops growing.
+        holdWatch = Task { [weak self] in
+            var last = -1.0
+            var still = 0
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(1))
+                guard let self, self.isHolding else { return }
+                let end = self.bufferedEnd()
+                still = end > last + 0.1 ? 0 : still + 1
+                last = end
+                if self.isReady, end > 0, still >= 4, self.player.currentItem?.isPlaybackLikelyToKeepUp == true { self.releaseHold() }
+            }
+        }
+    }
+
+    private func bufferedEnd() -> Double {
+        guard let item = player.currentItem else { return 0 }
+        let now = item.currentTime()
+        for value in item.loadedTimeRanges {
+            let range = value.timeRangeValue
+            if range.containsTime(now) || range.start >= now { return range.end.seconds }
+        }
+        return 0
+    }
+
+    private func checkHold() {
+        guard isHolding, isReady, let holdFraction, duration > 0 else { return }
+        let end = bufferedEnd()
+        if end >= duration * holdFraction || end >= duration - 0.5 { releaseHold() }
+    }
+
+    private func releaseHold() {
+        guard isHolding else { return }
+        isHolding = false
+        holdWatch?.cancel()
+        bufferObservation = nil
+        if wantsPlay { player.play() }
+        onChange?()
     }
 
     /// A local file (e.g. a downloaded original or a Live Photo's motion part).
@@ -121,7 +175,13 @@ final class VideoPlayback {
                 if let failed { Log.media.error("Video failed: \(failed, privacy: .public)") }
                 self.isReady = ready
                 if ready { self.duration = seconds.isFinite ? seconds : 0 }
-                if ready, self.wantsPlay { self.player.play() }
+                if ready, self.isHolding, self.duration > 0, let fraction = self.holdFraction {
+                    // Ask AVPlayer to buffer well past the point where playback may start.
+                    self.player.currentItem?.preferredForwardBufferDuration = self.duration * fraction + 10
+                    self.checkHold()
+                }
+                if ready, self.wantsPlay, !self.isHolding { self.player.play() }
+                if failed != nil, self.isHolding { self.isHolding = false }
                 self.onChange?()
             }
         }
@@ -139,6 +199,10 @@ final class VideoPlayback {
     func switchSource(to url: URL) {
         let time = player.currentTime()
         let resume = wantsPlay || isPlaying
+        holdWatch?.cancel()
+        bufferObservation = nil
+        holdFraction = nil
+        isHolding = false
         use(AVPlayerItem(url: url))
         player.seek(to: time, toleranceBefore: .zero, toleranceAfter: .zero)
         if resume { play() }
@@ -147,7 +211,7 @@ final class VideoPlayback {
     func play() {
         wantsPlay = true
         applyAudioSession()
-        if isReady { player.play() }
+        if isReady, !isHolding { player.play() }
     }
 
     /// With sound, video plays through the silent switch and takes over from other audio.
