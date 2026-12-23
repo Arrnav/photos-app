@@ -152,7 +152,9 @@ final class PhotoGridCell: UICollectionViewCell {
         // On the phone: PhotoKit (fast, offline, and nothing asked of the server).
         if let localID = item.localID, let phone {
             if phoneQuality == 0 { imageView.image = placeholder }
-            if case .cachedOnly(false) = loading { return }
+            // The densest levels skip PhotoKit while there's something to show. A phone-only photo
+            // has no thumbhash placeholder, so it asks PhotoKit (local, no server) rather than stay blank.
+            if case .cachedOnly(false) = loading, placeholder != nil { return }
             requestPhoneImage(localID: localID, phone: phone, pixelSize: previewPixelSize ?? thumbnailPixelSize, quality: previewPixelSize == nil ? 1 : 2)
             return
         }
